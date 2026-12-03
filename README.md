@@ -2,6 +2,36 @@
 
 A self-contained Windows **server** runs PowerShell diagnostic scripts. A separate local **client** exposes MCP tools to an AI agent and connects to the server using encrypted gRPC with certificate pinning and token authentication.
 
+## Set up an AI agent
+
+Give your agent this page and ask it to set up PowerShell Remote Diagnostics in its own harness:
+
+```text
+Set up the PowerShell Remote Diagnostics skill and its local MCP client in this agent harness. Follow the setup instructions at https://github.com/rkrx/powershell-remote-diagnostics#set-up-an-ai-agent
+```
+
+The setup uses an [Agent Skills](https://agentskills.io/specification) folder and a local MCP client that the harness launches over stdio. The harness must be able to launch the client on a machine that can reach PowerShell RC. You can complete installation before you have a connection URL.
+
+### 1. Install the skill
+
+Import the [`powershell-remote-diagnostics` skill folder](skills/powershell-remote-diagnostics) using the harness's skill installer. For manual installation, download the raw [SKILL.md](skills/powershell-remote-diagnostics/SKILL.md) and save it as `powershell-remote-diagnostics/SKILL.md` in the harness's skills directory. If the harness has no skill loader, provide `SKILL.md` as instructions for the session.
+
+### 2. Set up the local MCP client
+
+On Windows x64, download and extract `WindowsPowerShellRc-Client-win-x64.zip` from [GitHub Releases](https://github.com/rkrx/powershell-remote-diagnostics/releases). Use the same release as the RC when available. Keep `support/` beside `WindowsPowerShellRc.Client.exe`.
+
+Register `powershell-diagnostics` in the harness as a **local stdio MCP server**, with the absolute path to the executable as its command and an empty argument list. For a configuration example and the macOS source setup, see [Configure the MCP client](#configure-the-mcp-client). Reload the harness if required and check that it exposes the `connect` tool.
+
+### 3. Connect to PowerShell RC
+
+[Start PowerShell RC](#start-the-windows-server) on the Windows machine you want to diagnose. Ask the agent to use the `powershell-remote-diagnostics` skill and open the local connection dialog:
+
+```text
+Use the powershell-remote-diagnostics skill to connect to my PowerShell RC. Let me enter the connection URL in the local dialog.
+```
+
+Paste the complete `grpc://…` value from the RC's `Connection:` line into the dialog. It contains a secret. For a headless client, provide the URL through a private channel so the agent can pass it to the MCP `connect` tool as `connectionString`. The MCP host may retain tool arguments in its history.
+
 ## Downloads
 
 Download the appropriate archives from [GitHub Releases](https://github.com/rkrx/powershell-remote-diagnostics/releases):
@@ -65,7 +95,14 @@ Register the client executable in your MCP host. For example:
 }
 ```
 
-On Windows use the full path to `WindowsPowerShellRc.Client.exe`. For macOS source development use `dotnet run --project /absolute/path/to/src/WindowsPowerShellRc.Client -c Release --no-build --no-restore` after building Release once. The client communicates over stdin/stdout; it does not open an MCP HTTP port. `--help` and `--version` are standalone CLI commands, not MCP server arguments.
+On Windows use the full path to `WindowsPowerShellRc.Client.exe`. On macOS, install the .NET 10 SDK and run the following from the root of a local checkout:
+
+```bash
+dotnet restore src/WindowsPowerShellRc.Client --locked-mode
+dotnet build src/WindowsPowerShellRc.Client -c Release --no-restore
+```
+
+For that macOS build, register `dotnet` as the command and `["run", "--project", "/absolute/path/to/src/WindowsPowerShellRc.Client", "-c", "Release", "--no-build", "--no-restore"]` as its arguments. The client communicates over stdin/stdout; it does not open an MCP HTTP port. `--help` and `--version` are standalone CLI commands, not MCP server arguments.
 
 Ask the agent to call `connect` with the complete server connection string as `connectionString`. **A working supplied string connects directly without opening any GUI**, including on a headless client. If the string is omitted, a local Avalonia dialog asks the human to paste it. Closing the dialog cancels connection. An invalid or failed supplied string returns an error without unexpectedly opening a window. The GUI is optional and requires an interactive desktop.
 
